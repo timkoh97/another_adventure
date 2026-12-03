@@ -5,7 +5,7 @@ Build plan for v1. What the game is lives in [docs/spec.md](docs/spec.md).
 ## Status
 
 - [x] Spec fixes: economy, a real trade-off at every branch, par, day cap, consistency. All applied to the spec.
-- [ ] Build (not started)
+- [ ] Build: step 1 (engine skeleton) done, awaiting review
 
 ## Build order
 

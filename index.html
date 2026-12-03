@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>London to Singapore</title>
+<style>
+  :root {
+    --bg: #1a1c2c;
+    --panel: #29366f;
+    --text: #f4f4f4;
+    --muted: #94b0c2;
+    --accent: #ffcd75;
+    --good: #a7f070;
+    --bad: #ef7d57;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  #app { max-width: 480px; margin: 0 auto; padding: 12px; }
+  .hud {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 8px;
+    background: var(--panel);
+    border: 2px solid var(--muted);
+    font-size: 14px;
+    text-align: center;
+  }
+  .hud .city { grid-column: 1 / -1; color: var(--accent); font-weight: bold; }
+  h1, h2 { font-size: 20px; color: var(--accent); margin: 20px 0 8px; }
+  p { margin: 12px 0; }
+  .muted { color: var(--muted); }
+  .choices { display: grid; gap: 8px; margin-top: 16px; }
+  button {
+    min-height: 48px;
+    padding: 10px 12px;
+    background: var(--panel);
+    color: var(--text);
+    border: 2px solid var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  button:active { background: var(--accent); color: var(--bg); }
+  .won { color: var(--good); }
+  .lost { color: var(--bad); }
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<script type="application/json" id="game-data">
+{
+  "rules": {
+    "startCity": "london",
+    "goalCity": "singapore",
+    "start": { "health": 10, "money": 1000, "sanity": 10 },
+    "max": { "health": 10, "sanity": 10 },
+    "par": 25,
+    "dayCap": 45,
+    "currency": "£"
+  },
+  "endings": {
+    "won": "Changi's air conditioning hits you like a hug. You did it: London to Singapore without leaving the ground (much).",
+    "health": "Your body files a formal complaint and goes on strike. The journey ends in a hospital bed. (Hospital crisis coming in a later build.)",
+    "money": "Your wallet echoes. With no money left, you are stranded. (Stranded loop coming in a later build.)",
+    "sanity": "You start narrating your life to a pigeon. It narrates back. Time to go home. (Breakdown crisis coming in a later build.)",
+    "dayCap": "Day 45. Your boss has stopped asking when you'll be back. The trip ends here."
+  },
+  "cities": {
+    "london": { "name": "London", "scenes": ["london_arrival"], "exits": ["london_paris"] },
+    "paris": { "name": "Paris", "scenes": ["paris_arrival"], "exits": ["paris_moscow", "paris_istanbul"] },
+    "moscow": { "name": "Moscow", "scenes": [], "exits": ["moscow_irkutsk", "moscow_almaty"] },
+    "irkutsk": { "name": "Irkutsk", "scenes": [], "exits": ["irkutsk_beijing"] },
+    "istanbul": { "name": "Istanbul", "scenes": [], "exits": ["istanbul_almaty"] },
+    "almaty": { "name": "Almaty", "scenes": [], "exits": ["almaty_beijing"] },
+    "beijing": { "name": "Beijing", "scenes": [], "exits": ["beijing_vientiane", "beijing_bangkok"] },
+    "vientiane": { "name": "Vientiane", "scenes": [], "exits": ["vientiane_bangkok"] },
+    "bangkok": { "name": "Bangkok", "scenes": [], "exits": ["bangkok_singapore"] },
+    "singapore": { "name": "Singapore", "scenes": ["singapore_arrival"], "exits": [] }
+  },
+  "routes": {
+    "london_paris": { "from": "london", "to": "paris", "mode": "Eurostar", "days": 1, "cost": 120 },
+    "paris_moscow": { "from": "paris", "to": "moscow", "mode": "Train", "days": 3, "cost": 200 },
+    "paris_istanbul": { "from": "paris", "to": "istanbul", "mode": "Train", "days": 2, "cost": 180 },
+    "moscow_irkutsk": { "from": "moscow", "to": "irkutsk", "mode": "Trans-Siberian", "days": 5, "cost": 100 },
+    "moscow_almaty": { "from": "moscow", "to": "almaty", "mode": "Train", "days": 4, "cost": 80 },
+    "istanbul_almaty": { "from": "istanbul", "to": "almaty", "mode": "Flight", "days": 3, "cost": 160 },
+    "irkutsk_beijing": { "from": "irkutsk", "to": "beijing", "mode": "Train via Mongolia", "days": 3, "cost": 50 },
+    "almaty_beijing": { "from": "almaty", "to": "beijing", "mode": "Train", "days": 3, "cost": 120 },
+    "beijing_vientiane": { "from": "beijing", "to": "vientiane", "mode": "China-Laos rail", "days": 3, "cost": 110 },
+    "beijing_bangkok": { "from": "beijing", "to": "bangkok", "mode": "Flight", "days": 1, "cost": 350 },
+    "vientiane_bangkok": { "from": "vientiane", "to": "bangkok", "mode": "Train", "days": 1, "cost": 40 },
+    "bangkok_singapore": { "from": "bangkok", "to": "singapore", "mode": "Train", "days": 4, "cost": 130 }
+  },
+  "scenes": {
+    "london_arrival": {
+      "text": "St Pancras, 7am. Your backpack weighs as much as a small child and your Eurostar leaves in an hour. Singapore is 10,000 km away and you've promised not to fly the whole way. Your stomach rumbles loudly enough to startle a commuter.",
+      "choices": [
+        { "label": "Full English at the station café", "effects": { "money": -15, "sanity": 2 }, "next": "london_platform" },
+        { "label": "Supermarket meal deal, eaten standing up", "effects": { "money": -5, "health": -1 }, "next": "london_platform" }
+      ]
+    },
+    "london_platform": {
+      "text": "On the platform, a pigeon with one eye stares at your ticket. It takes a step closer. You get the feeling it has done this before.",
+      "choices": [
+        { "label": "Clutch your ticket and stare back", "effects": { "sanity": -1 }, "next": null },
+        { "label": "Offer it a crust and make a friend", "effects": { "setFlags": ["pigeon_friend"], "sanity": 1 }, "next": null }
+      ]
+    },
+    "paris_arrival": {
+      "text": "Gare du Nord greets you with accordion music and the smell of fresh bread fighting the smell of the Métro. You have the afternoon before your onward train. A waiter is already judging your French.",
+      "choices": [
+        { "label": "Buy a croissant and keep moving", "effects": { "money": -8, "sanity": 1 }, "next": null },
+        { "label": "Lose a whole day wandering Montmartre", "effects": { "day": 1, "money": -30, "sanity": 3, "addItems": ["beret"] }, "next": null }
+      ]
+    },
+    "singapore_arrival": {
+      "text": "The train hisses into Woodlands. Humidity wraps around you like a warm towel. Somewhere nearby, a hawker centre is calling your name.",
+      "choices": [
+        { "label": "Celebrate with chicken rice", "effects": { "money": -5, "sanity": 2 }, "next": null }
+      ]
+    }
+  }
+}
+</script>
+
+<script id="engine">
+// Pure game logic. No DOM access and no story text: everything comes from data.
+const Engine = (() => {
+  const VITALS = ["health", "money", "sanity"]; // the run ends when any of these hits 0
+  const STATS = [...VITALS, "day"];
+
+  function newGame(data) {
+    const initial = {
+      city: null,
+      scene: null,
+      stats: { ...data.rules.start, day: 1 },
+      items: [],
+      flags: [],
+      visited: [],
+      status: "playing",
+      ending: null,
+    };
+    return enterCity(data, initial, data.rules.startCity);
+  }
+
+  function currentScene(data, state) {
+    return state.scene ? data.scenes[state.scene] : null;
+  }
+
+  function availableRoutes(data, state) {
+    if (state.status !== "playing" || state.scene) return [];
+    return data.cities[state.city].exits;
+  }
+
+  function choose(data, state, index) {
+    const choice = currentScene(data, state)?.choices[index];
+    if (state.status !== "playing" || !choice) return state;
+    const next = applyEffects(data.rules, state, choice.effects);
+    return resolveStatus(data, { ...next, scene: choice.next ?? null });
+  }
+
+  function travel(data, state, routeId) {
+    if (!availableRoutes(data, state).includes(routeId)) return state;
+    const route = data.routes[routeId];
+    const paid = applyEffects(data.rules, state, { money: -route.cost, day: route.days });
+    return enterCity(data, paid, route.to);
+  }
+
+  function enterCity(data, state, cityId) {
+    const scene = data.cities[cityId].scenes[0] ?? null;
+    const visited = [...state.visited, cityId];
+    return resolveStatus(data, { ...state, city: cityId, scene, visited });
+  }
+
+  function applyEffects(rules, state, effects = {}) {
+    const stats = { ...state.stats };
+    for (const key of STATS) {
+      if (effects[key]) stats[key] = clamp(stats[key] + effects[key], rules.max[key]);
+    }
+    return {
+      ...state,
+      stats,
+      items: removeEach([...state.items, ...(effects.addItems ?? [])], effects.removeItems ?? []),
+      flags: [...new Set([...state.flags, ...(effects.setFlags ?? [])])],
+    };
+  }
+
+  function resolveStatus(data, state) {
+    const { goalCity, dayCap } = data.rules;
+    if (state.city === goalCity && !state.scene) return end(state, "won");
+    const depleted = VITALS.find((key) => state.stats[key] <= 0);
+    if (depleted) return end(state, depleted);
+    if (state.stats.day > dayCap) return end(state, "dayCap");
+    return state;
+  }
+
+  function end(state, ending) {
+    return { ...state, status: ending === "won" ? "won" : "lost", ending };
+  }
+
+  function clamp(value, max = Infinity) {
+    return Math.max(0, Math.min(max, value));
+  }
+
+  function removeEach(items, toRemove) {
+    const result = [...items];
+    for (const item of toRemove) {
+      const index = result.indexOf(item);
+      if (index >= 0) result.splice(index, 1);
+    }
+    return result;
+  }
+
+  // Returns a list of problems in the data, so content mistakes surface early.
+  function validateData(data) {
+    const errors = [];
+    const { cities, routes, scenes, rules } = data;
+    for (const id of [rules.startCity, rules.goalCity]) {
+      if (!cities[id]) errors.push(`rules: unknown city "${id}"`);
+    }
+    for (const [id, city] of Object.entries(cities)) {
+      for (const scene of city.scenes) {
+        if (!scenes[scene]) errors.push(`city ${id}: unknown scene "${scene}"`);
+      }
+      for (const exit of city.exits) {
+        if (routes[exit]?.from !== id) errors.push(`city ${id}: exit "${exit}" missing or not from here`);
+      }
+      if (id !== rules.goalCity && city.exits.length === 0) errors.push(`city ${id}: dead end`);
+    }
+    for (const [id, route] of Object.entries(routes)) {
+      if (!cities[route.to]) errors.push(`route ${id}: unknown destination "${route.to}"`);
+    }
+    for (const [id, scene] of Object.entries(scenes)) {
+      for (const choice of scene.choices) {
+        if (choice.next && !scenes[choice.next]) errors.push(`scene ${id}: unknown next "${choice.next}"`);
+      }
+    }
+    return errors;
+  }
+
+  return { newGame, currentScene, availableRoutes, choose, travel, validateData };
+})();
+</script>
+
+<script id="ui">
+// Rendering only: reads state, dispatches player actions to the engine.
+(() => {
+  const data = JSON.parse(document.getElementById("game-data").textContent);
+  const app = document.getElementById("app");
+  const money = (amount) => `${data.rules.currency}${amount}`;
+  let state = Engine.newGame(data);
+
+  const errors = Engine.validateData(data);
+  if (errors.length) console.error("Game data problems:\n" + errors.join("\n"));
+
+  function dispatch(next) {
+    state = next;
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function el(tag, props = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.flat().filter((child) => child != null));
+    return node;
+  }
+
+  function button(label, onclick) {
+    return el("button", { textContent: label, onclick });
+  }
+
+  function hud() {
+    const { health, money: cash, sanity, day } = state.stats;
+    return el("header", { className: "hud" },
+      el("div", { className: "city", textContent: data.cities[state.city].name }),
+      el("div", { textContent: `Day ${day}/${data.rules.par}` }),
+      el("div", { textContent: `HP ${health}` }),
+      el("div", { textContent: money(cash) }),
+      el("div", { textContent: `SAN ${sanity}` }),
+    );
+  }
+
+  function sceneView(scene) {
+    return el("section", {},
+      el("p", { textContent: scene.text }),
+      el("div", { className: "choices" },
+        scene.choices.map((choice, i) => button(choice.label, () => dispatch(Engine.choose(data, state, i)))),
+      ),
+    );
+  }
+
+  function departureView() {
+    return el("section", {},
+      el("h2", { textContent: "Where next?" }),
+      el("div", { className: "choices" },
+        Engine.availableRoutes(data, state).map((id) => {
+          const route = data.routes[id];
+          const label = `${route.mode} to ${data.cities[route.to].name} · ${route.days}d · ${money(route.cost)}`;
+          return button(label, () => dispatch(Engine.travel(data, state, id)));
+        }),
+      ),
+    );
+  }
+
+  function daysSummary() {
+    const { day } = state.stats;
+    if (state.status !== "won") return `Days: ${day}`;
+    const diff = day - data.rules.par;
+    const vsPar = diff < 0 ? `${-diff} under par` : diff > 0 ? `${diff} over par` : "on par";
+    return `Days: ${day} (par ${data.rules.par}, ${vsPar})`;
+  }
+
+  function endView() {
+    const won = state.status === "won";
+    const cities = state.visited.map((id) => data.cities[id].name).join(" → ");
+    return el("section", {},
+      el("h1", { className: state.status, textContent: won ? "You made it!" : "Journey over" }),
+      el("p", { textContent: data.endings[state.ending] }),
+      el("p", { textContent: daysSummary() }),
+      el("p", { className: "muted", textContent: cities }),
+      el("div", { className: "choices" }, button("Play again", () => dispatch(Engine.newGame(data)))),
+    );
+  }
+
+  function render() {
+    const scene = Engine.currentScene(data, state);
+    const body = state.status !== "playing" ? endView() : scene ? sceneView(scene) : departureView();
+    app.replaceChildren(hud(), body);
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
